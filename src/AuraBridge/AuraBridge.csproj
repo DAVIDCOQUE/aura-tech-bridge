@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>AuraBridge</AssemblyName>
+    <!-- Windows por defecto; Mac con -r osx-arm64 / -r osx-x64. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- NoAdminManifest=true: compilación de pruebas sin aviso de UAC. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('win')) And '$(NoAdminManifest)' != 'true'">
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <!-- Un solo ejecutable portable: el túnel de la plataforma viaja dentro. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\vendor\cloudflared.exe" LogicalName="cloudflared"
+                      Condition="$(RuntimeIdentifier.StartsWith('win')) And Exists('..\..\vendor\cloudflared.exe')" />
+    <EmbeddedResource Include="..\..\vendor\cloudflared-darwin-arm64" LogicalName="cloudflared"
+                      Condition="'$(RuntimeIdentifier)' == 'osx-arm64' And Exists('..\..\vendor\cloudflared-darwin-arm64')" />
+    <EmbeddedResource Include="..\..\vendor\cloudflared-darwin-amd64" LogicalName="cloudflared"
+                      Condition="'$(RuntimeIdentifier)' == 'osx-x64' And Exists('..\..\vendor\cloudflared-darwin-amd64')" />
+  </ItemGroup>
+</Project>

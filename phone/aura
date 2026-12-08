@@ -1,0 +1,107 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# aura — abre Claude Code conectado al AuraBridge del PC.
+#   aura              busca el bridge (cable USB, luego Wi-Fi; si no, pide las palabras del túnel)
+#   aura <IP>         se conecta a esa IP de la red local
+#   aura <palabras>   se conecta por internet con las 4 palabras del túnel que muestra AuraBridge
+#   aura login        abre Claude sin PC, para iniciar sesión la primera vez
+# La primera conexión a cada AuraBridge pide el CÓDIGO DE SESIÓN que muestra su pantalla.
+set -u
+PORT=8765
+SESSION="$HOME/.aura/session"   # "<url> <token>" de la última sesión
+mkdir -p "$HOME/.aura"
+
+if [ "${1:-}" = "login" ]; then
+  # Claude sin bridge, para iniciar sesión la primera vez.
+  exec proot-distro login debian -- bash -lc 'cd ~/soporte && exec ~/.local/bin/claude'
+fi
+
+self_ip() {  # IP del teléfono en la interfaz cuyo nombre empieza por $1
+  ifconfig 2>/dev/null | awk -v p="^($1)[0-9]" '$0 ~ p {f=1;next} /^[a-z]/{f=0} f && /inet /{print $2; exit}'
+}
+
+scan() {  # busca el bridge en la /24 de $1
+  local self=$1 net=${1%.*}
+  for i in $(seq 1 254); do
+    [ "$net.$i" = "$self" ] && continue
+    ( curl -s -m 2 "http://$net.$i:$PORT/health" | grep -q aurabridge && echo "$net.$i" ) &
+  done
+  wait
+}
+
+ping_ok() {  # $1 url base, $2 token
+  [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -X POST "$1/mcp" -H "Authorization: Bearer $2" \
+       -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}')" = "200" ]
+}
+
+PC=""
+BASE=""
+ARG=${1:-}
+if [ -z "$ARG" ]; then
+  # Cable y Wi-Fi primero; si no aparece, preguntar por el túnel.
+  for kind in "rndis|ncm|usb:cable USB" "wlan:Wi-Fi"; do
+    SELF=$(self_ip "${kind%%:*}")
+    [ -z "$SELF" ] && continue
+    echo "Buscando AuraBridge por ${kind#*:} (${SELF%.*}.0/24)..."
+    PC=$(scan "$SELF" | head -1)
+    [ -n "$PC" ] && break
+  done
+  if [ -z "$PC" ] && [ -t 0 ]; then
+    echo "No se encontró por cable ni Wi-Fi."
+    read -r -p "Palabras del túnel que muestra AuraBridge (Enter para salir): " ARG
+    [ -z "$ARG" ] && exit 1
+  fi
+fi
+
+case "$ARG" in
+  "") ;;
+  https://*) BASE=${ARG%/} ;;                                 # URL completa del túnel
+  *[a-z]-*) BASE="https://$ARG.trycloudflare.com" ;;          # las 4 palabras del túnel
+  [0-9]*.[0-9]*.[0-9]*.[0-9]*) PC=$ARG ;;                     # IP en la red local
+  *) sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 0 ;;              # ayuda
+esac
+if [ -n "$BASE" ]; then
+  echo "Conectando por internet (túnel)..."
+  # Un túnel recién creado tarda unos segundos en resolverse en DNS: reintentar antes de fallar.
+  ok=""
+  for _ in $(seq 1 9); do
+    curl -s -m 5 "$BASE/health" | grep -q aurabridge && { ok=1; break; }
+    printf '.'; sleep 5
+  done
+  [ -n "$ok" ] || { echo; echo "El túnel $BASE no responde. ¿Copiaste bien las palabras?"; exit 1; }
+fi
+if [ -z "$BASE" ]; then
+  if [ -z "$PC" ]; then
+    echo "No se encontró AuraBridge. Revisa que esté abierto en el PC y que estéis en la misma red"
+    echo "(o activa 'Conexión mediante USB'). Otras opciones: aura <IP>  ·  aura <palabras-del-túnel>"
+    exit 1
+  fi
+  BASE="http://$PC:$PORT"
+fi
+
+# Reutilizar la sesión si es el mismo bridge y sigue abierto; si no, pedir el código.
+TOKEN=""
+if [ -s "$SESSION" ]; then
+  read -r S_URL S_TOKEN < "$SESSION"
+  [ "$S_URL" = "$BASE" ] && ping_ok "$BASE" "$S_TOKEN" && TOKEN=$S_TOKEN
+fi
+while [ -z "$TOKEN" ]; do
+  read -r -p "Código de sesión que muestra AuraBridge en el PC: " CODE
+  [ -z "$CODE" ] && exit 1
+  RESP=$(curl -s -m 10 -X POST "$BASE/pair" -H 'Content-Type: application/json' \
+         -d "{\"code\":\"$(printf '%s' "$CODE" | tr -cd 'A-Za-z0-9-')\"}")
+  TOKEN=$(printf '%s' "$RESP" | grep -o '"token":"[a-f0-9]*"' | cut -d'"' -f4)
+  if [ -z "$TOKEN" ]; then
+    printf '%s\n' "$RESP" | grep -o '"error":"[^"]*"' | cut -d'"' -f4
+    printf '%s' "$RESP" | grep -q bloqueado && exit 1
+  fi
+done
+printf '%s %s\n' "$BASE" "$TOKEN" > "$SESSION"
+chmod 600 "$SESSION"
+echo "Conectado a AuraBridge en $BASE"
+
+exec proot-distro login debian -- bash -lc '
+  cd ~/soporte
+  ~/.local/bin/claude mcp remove aurabridge >/dev/null 2>&1
+  ~/.local/bin/claude mcp add --transport http aurabridge "$1/mcp" --header "Authorization: Bearer $2" >/dev/null
+  exec ~/.local/bin/claude
+' aura "$BASE" "$TOKEN"

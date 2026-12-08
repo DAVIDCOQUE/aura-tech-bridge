@@ -1,0 +1,7 @@
+bin/
+obj/
+publish/
+out/
+dist/
+vendor/
+*.key
