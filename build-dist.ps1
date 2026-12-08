@@ -20,11 +20,15 @@ foreach ($m in @(@{ Rid = 'osx-arm64'; Name = 'AuraBridge-apple' }, @{ Rid = 'os
 @"
 AURABRIDGE PARA MAC
 
-1. Copia esta carpeta al Mac (por ejemplo al Escritorio).
-2. Abre la app Terminal y escribe (arrastra iniciar.command a la Terminal para no teclear la ruta):
-     bash ~/Desktop/AuraBridge-mac/iniciar.command
+1. Copia esta carpeta al Mac (si llegó como .zip, doble clic para descomprimirlo).
+2. Abre la app Terminal, escribe "bash " (con espacio), arrastra iniciar.command a la ventana y pulsa Enter:
+     bash ~/Downloads/AuraBridge-mac/iniciar.command
+   No usar doble clic: un zip hecho en Windows pierde el permiso de ejecución.
 3. Si macOS pregunta por conexiones entrantes: Permitir.
+   Si dice que no puede verificar el desarrollador:
+   Ajustes del Sistema > Privacidad y seguridad > Abrir de todas formas.
 4. Muestra un CÓDIGO DE SESIÓN: escríbelo en el teléfono al abrir Termux.
+5. Si macOS pide acceso de Terminal a Escritorio, Documentos o Descargas: Permitir.
 Para cerrar: Ctrl+C o cerrar la ventana de Terminal.
 "@ | Set-Content "$mac\LEEME.txt" -Encoding utf8
 
