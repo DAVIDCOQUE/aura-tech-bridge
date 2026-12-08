@@ -130,3 +130,7 @@ build-dist.ps1      compila Windows y macOS y arma dist/
 
 Probado de extremo a extremo en Windows 11 con dos teléfonos Android (arm64) por cable USB, Wi‑Fi y túnel.
 La versión para macOS compila y genera binarios Mach‑O válidos, pero aún no se ha probado en un Mac real.
+
+## Licencia
+
+[MIT](LICENSE). Se entrega "tal cual", sin garantía.
