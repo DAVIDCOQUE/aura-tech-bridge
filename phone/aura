@@ -12,7 +12,8 @@ mkdir -p "$HOME/.aura"
 
 if [ "${1:-}" = "login" ]; then
   # Claude sin bridge, para iniciar sesión la primera vez.
-  exec proot-distro login debian -- bash -lc 'cd ~/soporte && exec ~/.local/bin/claude'
+  # Sin el registro de la sesión anterior: apuntaría a un bridge ya cerrado.
+  exec proot-distro login debian -- bash -lc 'cd ~/soporte && ~/.local/bin/claude mcp remove aurabridge >/dev/null 2>&1; exec ~/.local/bin/claude'
 fi
 
 self_ip() {  # IP del teléfono en la interfaz cuyo nombre empieza por $1
